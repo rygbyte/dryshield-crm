@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a2540">
+<title>DryShield Inspections — Control de Clientes</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root{
+    --navy:#0a2540; --navy2:#123a63; --cyan:#00c8f0; --cyan-bright:#00e5ff;
+    --bg:#f2f6f9; --card:#ffffff; --text:#16283a; --muted:#5b6b7c; --line:#dce5ec;
+    --ok:#1e9e62; --warn:#c98a04; --bad:#d64545; --radius:14px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:16px;line-height:1.45}
+  header.app-header{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;padding:16px 16px 14px;position:sticky;top:0;z-index:20}
+  .brand{display:flex;align-items:center;gap:10px}
+  .brand .shield{width:42px;height:42px;flex:0 0 42px;border-radius:12px;background:rgba(0,200,240,.15);border:1.5px solid var(--cyan);display:flex;align-items:center;justify-content:center;font-size:22px}
+  .brand h1{font-size:19px;margin:0;letter-spacing:.5px;line-height:1.1}
+  .brand h1 span{color:var(--cyan-bright)}
+  .brand p{margin:2px 0 0;font-size:12px;color:#bcd6e6}
+  main{max-width:720px;margin:0 auto;padding:14px 14px 90px}
+  [hidden]{display:none !important}
+  h2{font-size:18px;margin:4px 0 10px;color:var(--navy)}
+  h3{font-size:16px;margin:14px 0 8px;color:var(--navy)}
+  .muted{color:var(--muted);font-size:13px}
+  /* counters */
+  .counters{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:12px 0}
+  .counter{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px 8px;text-align:center}
+  .counter b{display:block;font-size:24px;color:var(--navy);line-height:1}
+  .counter span{font-size:11.5px;color:var(--muted)}
+  /* search + filters */
+  .search{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font-size:16px;background:#fff}
+  .chips{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+  .chip{border:1.5px solid var(--line);background:#fff;color:var(--navy);border-radius:999px;padding:7px 14px;font-size:14px;cursor:pointer}
+  .chip.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+  /* cards */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin:10px 0}
+  .client-card{cursor:pointer}
+  .client-card:active{background:#eef6fa}
+  .client-card .name{font-weight:700;font-size:17px;color:var(--navy)}
+  .client-card .sub{font-size:13.5px;color:var(--muted);margin-top:2px}
+  .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .row.between{justify-content:space-between}
+  .badge{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:3px 9px;margin:2px 4px 2px 0}
+  .badge.pendiente{background:#fff3d6;color:#8a6100}
+  .badge.completada{background:#ddf3e7;color:#146c41}
+  .badge.referida{background:#e3f2fd;color:#0b4f8a}
+  .badge.seco{background:#ddf3e7;color:#146c41}
+  .badge.riesgo{background:#fff3d6;color:#8a6100}
+  .badge.humedo{background:#fbe3e3;color:#a02c2c}
+  .badge.gray{background:#eef2f5;color:var(--muted)}
+  /* buttons */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:none;border-radius:12px;padding:11px 16px;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none}
+  .btn-primary{background:var(--cyan);color:var(--navy)}
+  .btn-navy{background:var(--navy);color:#fff}
+  .btn-ghost{background:#fff;border:1.5px solid var(--line);color:var(--navy)}
+  .btn-danger{background:#fbe3e3;color:#a02c2c}
+  .btn-block{width:100%}
+  .btn-sm{padding:8px 12px;font-size:14px;border-radius:10px}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .fab{position:fixed;right:16px;bottom:18px;z-index:30;background:var(--cyan);color:var(--navy);border:none;border-radius:999px;padding:14px 20px;font-size:16px;font-weight:700;box-shadow:0 6px 18px rgba(10,37,64,.35);cursor:pointer}
+  .back-link{background:none;border:none;color:var(--cyan);font-size:15px;font-weight:600;cursor:pointer;padding:6px 0}
+  /* contact buttons */
+  .contact-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+  .contact-grid .btn{width:100%}
+  /* forms */
+  .field{margin:10px 0}
+  .field label{display:block;font-size:13px;font-weight:600;color:var(--navy);margin-bottom:4px}
+  .field input,.field select,.field textarea{width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:10px;font-size:16px;font-family:inherit;background:#fff}
+  .field textarea{min-height:74px;resize:vertical}
+  .field input:focus,.field select:focus,.field textarea:focus{outline:2px solid var(--cyan);border-color:var(--cyan)}
+  .suggest{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .suggest button{border:1.5px solid var(--cyan);background:#eafbff;color:var(--navy);border-radius:999px;padding:5px 12px;font-size:13.5px;cursor:pointer}
+  /* readings */
+  .reading{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin:6px 0;background:#fbfdff}
+  .reading .area{font-weight:600}
+  .reading .val{font-size:15px}
+  /* photos */
+  .photo-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+  .photo-item{position:relative;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+  .photo-item img{width:100%;height:96px;object-fit:cover;display:block}
+  .photo-item .cap{font-size:11px;color:var(--muted);padding:3px 5px;background:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .photo-item .del{position:absolute;top:4px;right:4px;background:rgba(10,37,64,.8);color:#fff;border:none;border-radius:999px;width:24px;height:24px;font-size:13px;cursor:pointer}
+  /* modal */
+  .overlay{position:fixed;inset:0;background:rgba(10,37,64,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+  @media(min-width:640px){.overlay{align-items:center}}
+  .modal{background:#fff;width:100%;max-width:560px;max-height:88vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:18px 16px 22px}
+  @media(min-width:640px){.modal{border-radius:18px}}
+  .modal h2{margin-top:0}
+  .modal-actions{display:flex;gap:8px;margin-top:14px}
+  .modal-actions .btn{flex:1}
+  /* toast + loading */
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:11px 18px;border-radius:999px;font-size:14.5px;z-index:99;opacity:0;pointer-events:none;transition:opacity .25s;max-width:92vw;text-align:center}
+  #toast.show{opacity:1}
+  .loading{text-align:center;color:var(--muted);padding:40px 0}
+  .empty{text-align:center;color:var(--muted);padding:26px 10px}
+  .empty .big{font-size:40px}
+  .kv{display:grid;grid-template-columns:110px 1fr;gap:4px 10px;font-size:14.5px;margin:8px 0}
+  .kv dt{color:var(--muted)}
+  .kv dd{margin:0}
+  .divider{border:none;border-top:1px solid var(--line);margin:14px 0}
+  .legal{font-size:12px;color:var(--muted);background:#f4f8fb;border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:10px}
+</style>
+</head>
+<body>
+<header class="app-header">
+  <div class="brand">
+    <div class="shield">🛡️</div>
+    <div>
+      <h1>DRYSHIELD <span>INSPECTIONS</span></h1>
+      <p>Control de clientes · Florida Central</p>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- LISTA DE CLIENTES -->
+  <section id="view-list">
+    <div class="counters">
+      <div class="counter"><b id="countClients">0</b><span>Clientes</span></div>
+      <div class="counter"><b id="countPending">0</b><span>Pendientes</span></div>
+      <div class="counter"><b id="countReferred">0</b><span>Referidas</span></div>
+    </div>
+    <input id="searchInput" class="search" type="search" placeholder="Buscar por nombre, ciudad o teléfono…" autocomplete="off">
+    <div class="chips">
+      <button class="chip active" data-filter="all">Todos</button>
+      <button class="chip" data-filter="pending">Pendientes</button>
+      <button class="chip" data-filter="referred">Referidas a mitigación</button>
+    </div>
+    <div id="clientList"></div>
+    <div id="listEmpty" class="empty" hidden>
+      <div class="big">🏠</div>
+      <p><b>Sin clientes todavía</b><br>Toca <b>+ Nuevo cliente</b> para agregar el primero.</p>
+    </div>
+    <div id="listLoading" class="loading">Conectando con la nube…</div>
+  </section>
+
+  <!-- FICHA DEL CLIENTE -->
+  <section id="view-client" hidden>
+    <button class="back-link" id="backToList">‹ Clientes</button>
+    <div id="clientDetail"></div>
+  </section>
+
+  <!-- FICHA DE LA INSPECCIÓN -->
+  <section id="view-inspection" hidden>
+    <button class="back-link" id="backToClient">‹ Cliente</button>
+    <div id="inspectionDetail"></div>
+  </section>
+</main>
+
+<button class="fab" id="fabAdd">+ Nuevo cliente</button>
+
+<div class="overlay" id="modalOverlay" hidden>
+  <div class="modal" id="modalBox"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+const firebaseConfig = { apiKey: "AIzaSyCN3U9cbRAy8672jVgX8xt_zwkGnKkmS_A", authDomain: "dryshield-inspections.firebaseapp.com", projectId: "dryshield-inspections", storageBucket: "dryshield-inspections.firebasestorage.app", messagingSenderId: "627084947608", appId: "1:627084947608:web:a848c19190a60f8cf3e0ed" };
+</script>
+<script>
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const todayISO = () => new Date().toISOString().slice(0,10);
+function fmtDate(iso){
+  if(!iso) return '—';
+  const d = new Date(iso + 'T12:00:00');
+  return d.toLocaleDateString('es-ES', {day:'numeric', month:'short', year:'numeric'});
+}
+function wmeLabel(v){
+  v = Number(v);
+  if (isNaN(v)) return {text:'—', cls:'gray'};
+  if (v < 17) return {text:'Seco', cls:'seco'};
+  if (v < 20) return {text:'En riesgo', cls:'riesgo'};
+  return {text:'Húmedo', cls:'humedo'};
+}
+function statusBadge(status){
+  const map = {pendiente:['Pendiente','pendiente'], completada:['Completada','completada'], referida:['Referida a mitigación','referida']};
+  const m = map[status] || [status || '—','gray'];
+  return `<span class="badge ${m[1]}">${esc(m[0])}</span>`;
+}
+function waNumber(phone){
+  const d = String(phone||'').replace(/\D/g,'');
+  if(!d) return '';
+  return d.length === 10 ? '1' + d : d;
+}
+let toastTimer = null;
+function toast(msg){
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove('show'), 2600);
+}
+
+/* ---------- state ---------- */
+let clients = [];
+let inspections = [];
+let currentClient = null;
+let currentInspection = null;
+let currentSections = [];
+let unsubSections = null;
+let sectionPhotos = {};   // sectionId -> [{id, dataUrl, description, createdAt}]
+let unsubPhotos = {};     // sectionId -> unsubscribe
+let searchTerm = '';
+let filter = 'all';
+let ready = false;
+
+/* ---------- auth ---------- */
+auth.onAuthStateChanged(user => {
+  if (user && !ready) { ready = true; initData(); }
+});
+auth.signInAnonymously().catch(e => {
+  $('#listLoading').textContent = 'No se pudo conectar: ' + e.message;
+});
+
+/* ---------- data subscriptions ---------- */
+function initData(){
+  db.collection('clients').orderBy('createdAt','desc').onSnapshot(snap => {
+    clients = snap.docs.map(d => ({id:d.id, ...d.data()}));
+    renderList();
+    if (currentClient) {
+      const fresh = clients.find(c => c.id === currentClient.id);
+      if (fresh) { currentClient = fresh; renderClientDetail(); }
+    }
+  }, err => toast('Error al cargar clientes: ' + err.message));
+
+  db.collection('inspections').orderBy('createdAt','desc').onSnapshot(snap => {
+    inspections = snap.docs.map(d => ({id:d.id, ...d.data()}));
+    renderList();
+    if (currentClient) renderClientDetail();
+    if (currentInspection) {
+      const fresh = inspections.find(i => i.id === currentInspection.id);
+      if (fresh) { currentInspection = fresh; renderInspectionDetail(); }
+    }
+  }, err => toast('Error al cargar inspecciones: ' + err.message));
+}
+
+function inspectionsFor(clientId){ return inspections.filter(i => i.clientId === clientId); }
+function clientHasPending(clientId){ return inspectionsFor(clientId).some(i => i.status === 'pendiente'); }
+function clientHasReferred(clientId){ return inspectionsFor(clientId).some(i => i.status === 'referida'); }
+
+/* ---------- views ---------- */
+function showView(name){
+  $('#view-list').hidden = name !== 'list';
+  $('#view-client').hidden = name !== 'client';
+  $('#view-inspection').hidden = name !== 'inspection';
+  $('#fabAdd').style.display = name === 'list' ? '' : 'none';
+  window.scrollTo(0,0);
+}
+
+/* ---------- client list ---------- */
+function renderList(){
+  $('#listLoading').hidden = true;
+  const pendingCount = inspections.filter(i => i.status === 'pendiente').length;
+  const referredCount = inspections.filter(i => i.status === 'referida').length;
+  $('#countClients').textContent = clients.length;
+  $('#countPending').textContent = pendingCount;
+  $('#countReferred').textContent = referredCount;
+
+  let list = clients.slice();
+  if (searchTerm){
+    const q = searchTerm.toLowerCase();
+    list = list.filter(c =>
+      (c.name||'').toLowerCase().includes(q) ||
+      (c.city||'').toLowerCase().includes(q) ||
+      (c.phone||'').replace(/\D/g,'').includes(q.replace(/\D/g,'')) ||
+      (c.phone||'').toLowerCase().includes(q));
+  }
+  if (filter === 'pending') list = list.filter(c => clientHasPending(c.id));
+  if (filter === 'referred') list = list.filter(c => clientHasReferred(c.id));
+
+  $('#listEmpty').hidden = list.length !== 0 || clients.length !== 0;
+  const box = $('#clientList');
+  box.innerHTML = list.map(c => {
+    const ins = inspectionsFor(c.id);
+    const pend = ins.filter(i => i.status === 'pendiente').length;
+    const ref = ins.filter(i => i.status === 'referida').length;
+    const last = ins[0];
+    return `<div class="card client-card" onclick="openClient('${c.id}')">
+      <div class="row between">
+        <div class="name">${esc(c.name)}</div>
+        ${pend ? '<span class="badge pendiente">Pendiente</span>' : ''}${ref ? '<span class="badge referida">Referida</span>' : ''}
+      </div>
+      <div class="sub">${esc(c.city || '')}${c.phone ? ' · ' + esc(c.phone) : ''}</div>
+      <div class="sub">${ins.length} inspección${ins.length===1?'':'es'}${last ? ' · última: ' + fmtDate(last.date) : ''}</div>
+    </div>`;
+  }).join('');
+}
+
+$('#searchInput').addEventListener('input', e => { searchTerm = e.target.value.trim(); renderList(); });
+document.querySelectorAll('.chip').forEach(ch => ch.addEventListener('click', () => {
+  document.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
+  ch.classList.add('active');
+  filter = ch.dataset.filter;
+  renderList();
+}));
+
+/* ---------- modal ---------- */
+function openModal(html){
+  $('#modalBox').innerHTML = html;
+  $('#modalOverlay').hidden = false;
+}
+function closeModal(){ $('#modalOverlay').hidden = true; $('#modalBox').innerHTML = ''; }
+$('#modalOverlay').addEventListener('click', e => { if (e.target === $('#modalOverlay')) closeModal(); });
+
+/* ---------- client form ---------- */
+function openClientForm(client){
+  const c = client || {};
+  openModal(`
+    <h2>${client ? 'Editar cliente' : 'Nuevo cliente'}</h2>
+    <form id="clientForm">
+      <div class="field"><label>Nombre completo *</label><input name="name" required value="${esc(c.name||'')}" placeholder="Ej. María González"></div>
+      <div class="field"><label>Teléfono / WhatsApp</label><input name="phone" type="tel" value="${esc(c.phone||'')}" placeholder="+1 863-555-0100"></div>
+      <div class="field"><label>Correo electrónico</label><input name="email" type="email" value="${esc(c.email||'')}" placeholder="cliente@correo.com"></div>
+      <div class="field"><label>Dirección de la propiedad</label><input name="address" value="${esc(c.address||'')}" placeholder="Calle y número"></div>
+      <div class="field"><label>Ciudad / Código postal</label><input name="city" value="${esc(c.city||'')}" placeholder="Haines City, FL 33844"></div>
+      <div class="field"><label>¿Cómo nos encontró?</label>
+        <select name="source">
+          ${['','Google','Instagram','Facebook','Referido','WhatsApp','Otro'].map(o => `<option value="${o}" ${c.source===o?'selected':''}>${o||'— Seleccionar —'}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field"><label>Notas</label><textarea name="notes" placeholder="Notas sobre el cliente…">${esc(c.notes||'')}</textarea></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar</button>
+      </div>
+    </form>`);
+  $('#clientForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const data = {
+      name: fd.get('name').trim(),
+      phone: fd.get('phone').trim(),
+      email: fd.get('email').trim(),
+      address: fd.get('address').trim(),
+      city: fd.get('city').trim(),
+      source: fd.get('source'),
+      notes: fd.get('notes').trim(),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    };
+    try{
+      if (client){
+        await db.collection('clients').doc(client.id).update(data);
+        toast('Cliente actualizado');
+      } else {
+        data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+        const ref = await db.collection('clients').add(data);
+        toast('Cliente creado');
+        closeModal();
+        openClient(ref.id);
+        return;
+      }
+      closeModal();
+    }catch(err){ toast('Error: ' + err.message); }
+  });
+}
+
+async function deleteClient(client){
+  if (!confirm(`¿Eliminar a ${client.name} y todas sus inspecciones? Esta acción no se puede deshacer.`)) return;
+  try{
+    const insSnap = await db.collection('inspections').where('clientId','==',client.id).get();
+    for (const doc of insSnap.docs){
+      await deleteInspectionDocs(doc.id);
+    }
+    clearPhotoListeners();
+    await db.collection('clients').doc(client.id).delete();
+    currentClient = null;
+    showView('list');
+    toast('Cliente eliminado');
+  }catch(err){ toast('Error: ' + err.message); }
+}
+
+/* ---------- helpers: delete a section with its photos, or a whole inspection ---------- */
+async function deleteSectionDocs(inspId, sectionId){
+  const secRef = db.collection('inspections').doc(inspId).collection('sections').doc(sectionId);
+  const photosSnap = await secRef.collection('photos').get();
+  const batch = db.batch();
+  photosSnap.docs.forEach(d => batch.delete(d.ref));
+  await batch.commit();
+  await secRef.delete();
+}
+
+async function deleteInspectionDocs(inspId){
+  const secSnap = await db.collection('inspections').doc(inspId).collection('sections').get();
+  for (const s of secSnap.docs) await deleteSectionDocs(inspId, s.id);
+  await db.collection('inspections').doc(inspId).delete();
+}
+
+/* ---------- photo listeners (photos subcollection under each section) ---------- */
+function syncPhotoListeners(){
+  if (!currentInspection) return;
+  const ids = new Set(currentSections.map(s => s.id));
+  Object.keys(unsubPhotos).forEach(sid => {
+    if (!ids.has(sid)){ unsubPhotos[sid](); delete unsubPhotos[sid]; delete sectionPhotos[sid]; }
+  });
+  currentSections.forEach(s => {
+    if (unsubPhotos[s.id]) return;
+    unsubPhotos[s.id] = db.collection('inspections').doc(currentInspection.id)
+      .collection('sections').doc(s.id).collection('photos').orderBy('createdAt')
+      .onSnapshot(snap => {
+        sectionPhotos[s.id] = snap.docs.map(d => ({id:d.id, ...d.data()}));
+        renderInspectionDetail();
+      }, err => toast('Error al cargar fotos: ' + err.message));
+  });
+}
+
+function clearPhotoListeners(){
+  Object.values(unsubPhotos).forEach(u => { try{ u(); }catch(e){} });
+  unsubPhotos = {};
+  sectionPhotos = {};
+}
+</script>
+<script>
+/* ---------- client detail ---------- */
+function openClient(id){
+  const c = clients.find(x => x.id === id);
+  if (!c) return;
+  currentClient = c;
+  currentInspection = null;
+  if (unsubSections){ unsubSections(); unsubSections = null; }
+  clearPhotoListeners();
+  renderClientDetail();
+  showView('client');
+}
+$('#backToList').addEventListener('click', () => { currentClient = null; showView('list'); });
+$('#fabAdd').addEventListener('click', () => openClientForm(null));
+
+function renderClientDetail(){
+  const c = currentClient;
+  if (!c) return;
+  const ins = inspectionsFor(c.id);
+  const phoneDigits = waNumber(c.phone);
+  const mapsQuery = encodeURIComponent([c.address, c.city].filter(Boolean).join(', '));
+  $('#clientDetail').innerHTML = `
+    <div class="card">
+      <div class="row between">
+        <h2 style="margin:0">${esc(c.name)}</h2>
+        <span>
+          <button class="btn btn-ghost btn-sm" onclick="openClientForm(currentClient)">Editar</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteClient(currentClient)">Eliminar</button>
+        </span>
+      </div>
+      <dl class="kv">
+        ${c.phone ? `<dt>Teléfono</dt><dd>${esc(c.phone)}</dd>` : ''}
+        ${c.email ? `<dt>Correo</dt><dd>${esc(c.email)}</dd>` : ''}
+        ${c.address ? `<dt>Dirección</dt><dd>${esc(c.address)}</dd>` : ''}
+        ${c.city ? `<dt>Ciudad / ZIP</dt><dd>${esc(c.city)}</dd>` : ''}
+        ${c.source ? `<dt>Nos encontró</dt><dd>${esc(c.source)}</dd>` : ''}
+        ${c.notes ? `<dt>Notas</dt><dd>${esc(c.notes)}</dd>` : ''}
+      </dl>
+      <div class="contact-grid">
+        ${c.phone ? `<a class="btn btn-navy" href="tel:${esc(c.phone.replace(/[^0-9+]/g,''))}">📞 Llamar</a>` : ''}
+        ${phoneDigits ? `<a class="btn btn-primary" href="https://wa.me/${phoneDigits}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ''}
+        ${c.email ? `<a class="btn btn-ghost" href="mailto:${esc(c.email)}">✉️ Correo</a>` : ''}
+        ${mapsQuery ? `<a class="btn btn-ghost" href="https://www.google.com/maps/dir/?api=1&destination=${mapsQuery}" target="_blank" rel="noopener">📍 Cómo llegar</a>` : ''}
+      </div>
+    </div>
+
+    <div class="row between">
+      <h3 style="margin:0">Inspecciones (${ins.length})</h3>
+      <button class="btn btn-primary btn-sm" onclick="openInspectionForm(null)">+ Nueva inspección</button>
+    </div>
+    ${ins.length === 0 ? `<div class="empty"><p>Sin inspecciones todavía.<br>Toca <b>+ Nueva inspección</b> para crear la primera.</p></div>` : ins.map(i => `
+      <div class="card client-card" onclick="openInspection('${i.id}')">
+        <div class="row between">
+          <b>${fmtDate(i.date)} · ${esc(i.problemType || '—')}</b>
+          ${statusBadge(i.status)}
+        </div>
+        <div class="sub">${esc((i.findings||'').slice(0,110))}${(i.findings||'').length > 110 ? '…' : ''}</div>
+        <div class="sub muted">Toca para ver secciones, medidas, lecturas y fotos ›</div>
+      </div>`).join('')}
+  `;
+}
+
+/* ---------- inspection form ---------- */
+function openInspectionForm(insp){
+  const i = insp || {};
+  openModal(`
+    <h2>${insp ? 'Editar inspección' : 'Nueva inspección'}</h2>
+    <form id="inspForm">
+      <div class="field"><label>Fecha *</label><input name="date" type="date" required value="${esc(i.date || todayISO())}"></div>
+      <div class="field"><label>Tipo de problema *</label>
+        <select name="problemType" required>
+          ${['Techo','Pared','Cocina o baño','Aire acondicionado','Otro'].map(o => `<option value="${o}" ${i.problemType===o?'selected':''}>${o}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field"><label>Estado</label>
+        <select name="status" id="statusSelect">
+          ${['pendiente','completada','referida'].map(o => `<option value="${o}" ${i.status===o?'selected':''}>${o==='pendiente'?'Pendiente':o==='completada'?'Completada':'Referida a mitigación'}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field" id="specialistField" style="display:${i.status==='referida'?'block':'none'}">
+        <label>Especialista / empresa referida</label>
+        <input name="specialist" value="${esc(i.specialist||'')}" placeholder="Nombre de la empresa o especialista">
+      </div>
+      <div class="field"><label>Qué se encontró</label><textarea name="findings" placeholder="Hallazgos de la preinspección…">${esc(i.findings||'')}</textarea></div>
+      <div class="field"><label>Notas</label><textarea name="notes" placeholder="Notas adicionales…">${esc(i.notes||'')}</textarea></div>
+      <p class="muted">Al guardar se abrirá la ficha de la inspección, donde agregas las secciones por ambiente con su medida en pies, las lecturas del medidor y las fotos del daño.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar inspección</button>
+      </div>
+    </form>`);
+  $('#statusSelect').addEventListener('change', e => {
+    $('#specialistField').style.display = e.target.value === 'referida' ? 'block' : 'none';
+  });
+  $('#inspForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const data = {
+      date: fd.get('date'),
+      problemType: fd.get('problemType'),
+      status: fd.get('status'),
+      specialist: fd.get('specialist').trim(),
+      findings: fd.get('findings').trim(),
+      notes: fd.get('notes').trim(),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    };
+    try{
+      if (insp){
+        await db.collection('inspections').doc(insp.id).update(data);
+        toast('Inspección actualizada');
+        closeModal();
+      } else {
+        data.clientId = currentClient.id;
+        data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+        const ref = await db.collection('inspections').add(data);
+        toast('Inspección creada');
+        closeModal();
+        openInspection(ref.id);
+      }
+    }catch(err){ toast('Error: ' + err.message); }
+  });
+}
+
+async function deleteInspection(insp){
+  if (!confirm('¿Eliminar esta inspección y todas sus secciones, lecturas y fotos?')) return;
+  try{
+    await deleteInspectionDocs(insp.id);
+    currentInspection = null;
+    if (unsubSections){ unsubSections(); unsubSections = null; }
+    clearPhotoListeners();
+    renderClientDetail();
+    showView('client');
+    toast('Inspección eliminada');
+  }catch(err){ toast('Error: ' + err.message); }
+}
+
+/* ---------- inspection detail ---------- */
+function openInspection(id){
+  const i = inspections.find(x => x.id === id);
+  if (!i) return;
+  currentInspection = i;
+  if (unsubSections) unsubSections();
+  clearPhotoListeners();
+  unsubSections = db.collection('inspections').doc(id).collection('sections').orderBy('createdAt').onSnapshot(snap => {
+    currentSections = snap.docs.map(d => ({id:d.id, ...d.data()}));
+    syncPhotoListeners();
+    renderInspectionDetail();
+  }, err => toast('Error al cargar secciones: ' + err.message));
+  renderInspectionDetail();
+  showView('inspection');
+}
+$('#backToClient').addEventListener('click', () => {
+  if (unsubSections){ unsubSections(); unsubSections = null; }
+  clearPhotoListeners();
+  currentInspection = null;
+  renderClientDetail();
+  showView('client');
+});
+
+function renderInspectionDetail(){
+  const i = currentInspection;
+  const c = currentClient;
+  if (!i || !c) return;
+  const secs = currentSections;
+  const totalPhotos = secs.reduce((n,s) => n + (sectionPhotos[s.id] || []).length, 0);
+  $('#inspectionDetail').innerHTML = `
+    <div class="card">
+      <div class="row between">
+        <h2 style="margin:0">${fmtDate(i.date)}</h2>
+        ${statusBadge(i.status)}
+      </div>
+      <dl class="kv">
+        <dt>Cliente</dt><dd>${esc(c.name)}</dd>
+        <dt>Problema</dt><dd>${esc(i.problemType || '—')}</dd>
+        ${i.specialist ? `<dt>Referido a</dt><dd>${esc(i.specialist)}</dd>` : ''}
+        ${i.findings ? `<dt>Hallazgos</dt><dd>${esc(i.findings)}</dd>` : ''}
+        ${i.notes ? `<dt>Notas</dt><dd>${esc(i.notes)}</dd>` : ''}
+      </dl>
+      <div class="row">
+        <button class="btn btn-primary" id="pdfBtn">📄 Generar reporte PDF</button>
+        <button class="btn btn-ghost" onclick="openInspectionForm(currentInspection)">Editar</button>
+        <button class="btn btn-danger" onclick="deleteInspection(currentInspection)">Eliminar</button>
+      </div>
+      <p class="muted" style="margin:8px 0 0">${secs.length} sección${secs.length===1?'':'es'} · ${totalPhotos} foto${totalPhotos===1?'':'s'}</p>
+    </div>
+
+    <div class="row between">
+      <h3 style="margin:0">Secciones</h3>
+      <button class="btn btn-primary btn-sm" onclick="openSectionForm(null)">+ Agregar sección</button>
+    </div>
+    ${secs.length === 0 ? `<div class="empty"><p>Sin secciones todavía.<br>Agrega la primera sección por ambiente (cocina, baño, techo, sala…) con su medida en pies, lecturas y fotos del daño.</p></div>` : secs.map(s => renderSection(s)).join('')}
+  `;
+  const pdfBtn = $('#pdfBtn');
+  if (pdfBtn) pdfBtn.addEventListener('click', () => generatePDF());
+}
+
+function renderSection(s){
+  const readings = s.readings || [];
+  const photos = sectionPhotos[s.id] || [];
+  return `
+  <div class="card">
+    <div class="row between">
+      <b style="font-size:16px;color:var(--navy)">🧱 ${esc(s.name)}</b>
+      <span>
+        <button class="btn btn-ghost btn-sm" onclick="openSectionForm(${JSON.stringify(s.id)})">Editar</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteSection('${s.id}')">✕</button>
+      </span>
+    </div>
+    <div class="sub">Medida: <b>${esc(s.measurementFeet ?? '—')} pies</b></div>
+
+    <h3 style="font-size:14px;margin:12px 0 4px">Lecturas del medidor (% WME)</h3>
+    ${readings.length === 0 ? '<p class="muted">Sin lecturas todavía.</p>' : readings.map((r,idx) => {
+      const lab = wmeLabel(r.value);
+      return `<div class="reading">
+        <span><span class="area">${esc(r.area || 'Lectura')}</span> <span class="muted">· ${esc(r.value)} % WME</span></span>
+        <span><span class="badge ${lab.cls}">${lab.text}</span>
+        <button class="btn btn-ghost btn-sm" onclick="deleteReading('${s.id}', ${idx})">✕</button></span>
+      </div>`;
+    }).join('')}
+    <button class="btn btn-ghost btn-sm" onclick="openReadingForm('${s.id}')">+ Agregar lectura</button>
+
+    <h3 style="font-size:14px;margin:12px 0 4px">Fotos del daño (${photos.length})</h3>
+    ${photos.length === 0 ? '<p class="muted">Sin fotos todavía.</p>' : `<div class="photo-grid">${photos.map(p => `
+      <div class="photo-item">
+        <img src="${p.dataUrl}" alt="Foto del daño" loading="lazy" style="cursor:zoom-in" onclick="openPhotoViewer('${s.id}', '${p.id}')">
+        <button class="del" onclick="deletePhoto('${s.id}', '${p.id}')" title="Eliminar foto">✕</button>
+        ${p.description ? `<div class="cap">${esc(p.description)}</div>` : ''}
+      </div>`).join('')}</div>`}
+    <button class="btn btn-navy btn-sm" onclick="openPhotoForm('${s.id}')">📷 Subir foto</button>
+  </div>`;
+}
+
+/* ---------- sections ---------- */
+function openSectionForm(sectionId){
+  const s = sectionId ? currentSections.find(x => x.id === sectionId) : null;
+  openModal(`
+    <h2>${s ? 'Editar sección' : 'Nueva sección'}</h2>
+    <form id="sectionForm">
+      <div class="field"><label>Ambiente / sección *</label>
+        <input name="name" required value="${esc(s ? s.name : '')}" placeholder="Ej. Cocina" list="sectionNames">
+        <datalist id="sectionNames"><option>Cocina</option><option>Baño</option><option>Techo</option><option>Sala</option><option>Dormitorio</option><option>Garaje</option><option>Lavandería</option></datalist>
+        <div class="suggest">
+          ${['Cocina','Baño','Techo','Sala'].map(n => `<button type="button" onclick="document.querySelector('#sectionForm input[name=name]').value='${n}'">${n}</button>`).join('')}
+        </div>
+      </div>
+      <div class="field"><label>Medida en pies *</label><input name="measurementFeet" type="number" min="0" step="0.1" required value="${esc(s ? s.measurementFeet : '')}" placeholder="Ej. 12"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar</button>
+      </div>
+    </form>`);
+  $('#sectionForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const data = {
+      name: fd.get('name').trim(),
+      measurementFeet: parseFloat(fd.get('measurementFeet')),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    };
+    try{
+      if (s){
+        await db.collection('inspections').doc(currentInspection.id).collection('sections').doc(s.id).update(data);
+        toast('Sección actualizada');
+      } else {
+        data.readings = [];
+        data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+        await db.collection('inspections').doc(currentInspection.id).collection('sections').add(data);
+        toast('Sección agregada');
+      }
+      closeModal();
+    }catch(err){ toast('Error: ' + err.message); }
+  });
+}
+
+async function deleteSection(sectionId){
+  if (!confirm('¿Eliminar esta sección con sus lecturas y fotos?')) return;
+  try{
+    await deleteSectionDocs(currentInspection.id, sectionId);
+    toast('Sección eliminada');
+  }catch(err){ toast('Error: ' + err.message); }
+}
+
+/* ---------- readings ---------- */
+function openReadingForm(sectionId){
+  openModal(`
+    <h2>Agregar lectura</h2>
+    <form id="readingForm">
+      <div class="field"><label>Área medida</label><input name="area" placeholder="Ej. Zócalo, pared, madera, techo"></div>
+      <div class="field"><label>Lectura del medidor (% WME) *</label><input name="value" type="number" min="0" max="100" step="0.1" required placeholder="Ej. 31.0"></div>
+      <p class="muted">Etiqueta automática: menos de 17 % = Seco · 17–19.9 % = En riesgo · 20 % o más = Húmedo.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar lectura</button>
+      </div>
+    </form>`);
+  $('#readingForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const reading = { area: fd.get('area').trim(), value: parseFloat(fd.get('value')), createdAt: Date.now() };
+    try{
+      const ref = db.collection('inspections').doc(currentInspection.id).collection('sections').doc(sectionId);
+      await ref.update({ readings: firebase.firestore.FieldValue.arrayUnion(reading) });
+      toast('Lectura guardada');
+      closeModal();
+    }catch(err){ toast('Error: ' + err.message); }
+  });
+}
+
+async function deleteReading(sectionId, idx){
+  const s = currentSections.find(x => x.id === sectionId);
+  if (!s) return;
+  const readings = (s.readings || []).filter((_, i) => i !== idx);
+  try{
+    await db.collection('inspections').doc(currentInspection.id).collection('sections').doc(sectionId).update({ readings });
+    toast('Lectura eliminada');
+  }catch(err){ toast('Error: ' + err.message); }
+}
+
+/* ---------- photos (base64 data URLs in Firestore, no external file store) ---------- */
+function compressImage(file, maxDim, quality){
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      let w = img.naturalWidth, h = img.naturalHeight;
+      const scale = Math.min(1, maxDim / Math.max(w, h));
+      w = Math.max(1, Math.round(w * scale));
+      h = Math.max(1, Math.round(h * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo leer la imagen')); };
+    img.src = url;
+  });
+}
+
+// Compress to fit Firestore's 1 MiB document limit, shrinking further if needed.
+async function compressPhoto(file){
+  let dataUrl = await compressImage(file, 1200, 0.7);
+  if (dataUrl.length > 900000) dataUrl = await compressImage(file, 900, 0.6);
+  if (dataUrl.length > 900000) dataUrl = await compressImage(file, 700, 0.55);
+  return dataUrl;
+}
+
+function openPhotoViewer(sectionId, photoId){
+  const p = (sectionPhotos[sectionId] || []).find(x => x.id === photoId);
+  if (!p) return;
+  openModal(`
+    <img src="${p.dataUrl}" alt="Foto del daño" style="width:100%;border-radius:12px;display:block">
+    ${p.description ? `<p style="margin:10px 0 0">${esc(p.description)}</p>` : ''}
+    <div class="modal-actions">
+      <button type="button" class="btn btn-danger" onclick="deletePhoto('${sectionId}', '${photoId}'); closeModal();">Eliminar foto</button>
+      <button type="button" class="btn btn-primary" onclick="closeModal()">Cerrar</button>
+    </div>`);
+}
+
+/* ---------- photos ---------- */
+function openPhotoForm(sectionId){
+  openModal(`
+    <h2>Subir foto del daño</h2>
+    <form id="photoForm">
+      <div class="field"><label>Foto (cámara o galería) *</label>
+        <input id="photoInput" type="file" accept="image/*" capture="environment" required>
+      </div>
+      <div class="field"><label>Descripción (opcional)</label><input name="description" placeholder="Ej. Mancha de humedad en el techo"></div>
+      <p class="muted" id="uploadStatus"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="photoSubmit">Subir foto</button>
+      </div>
+    </form>`);
+  $('#photoForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const file = $('#photoInput').files[0];
+    if (!file){ toast('Elige una foto primero'); return; }
+    const fd = new FormData(e.target);
+    const btn = $('#photoSubmit');
+    btn.disabled = true;
+    $('#uploadStatus').textContent = 'Comprimiendo y guardando foto…';
+    try{
+      const dataUrl = await compressPhoto(file);
+      await db.collection('inspections').doc(currentInspection.id).collection('sections').doc(sectionId)
+        .collection('photos').add({ dataUrl, description: fd.get('description').trim(), createdAt: Date.now() });
+      toast('Foto subida');
+      closeModal();
+    }catch(err){
+      $('#uploadStatus').textContent = '';
+      btn.disabled = false;
+      toast('Error al subir: ' + err.message);
+    }
+  });
+}
+
+async function deletePhoto(sectionId, photoId){
+  if (!confirm('¿Eliminar esta foto?')) return;
+  try{
+    await db.collection('inspections').doc(currentInspection.id).collection('sections').doc(sectionId)
+      .collection('photos').doc(photoId).delete();
+    toast('Foto eliminada');
+  }catch(err){ toast('Error: ' + err.message); }
+}
+</script>
+<script>
+/* ---------- PDF report ---------- */
+const LEGAL_NOTICE = 'Aviso importante: Nuestro servicio consiste exclusivamente en realizar preinspecciones visuales y de detección de humedad, así como referir o coordinar servicios físicos de secado y mitigación de agua con empresas especializadas. No somos ajustadores públicos, no representamos a aseguradoras, no revisamos pólizas ni gestionamos o negociamos reclamos de seguro. Asimismo, no realizamos pruebas de laboratorio ni emitimos reportes o protocolos oficiales de evaluación de moho (Mold Assessment).';
+
+async function generatePDF(){
+  const btn = $('#pdfBtn');
+  if (!btn) return;
+  btn.disabled = true;
+  btn.textContent = 'Generando PDF…';
+  try{
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit:'pt', format:'letter' });
+    const W = doc.internal.pageSize.getWidth();
+    const M = 48; // margin
+    let y = 0;
+
+    function checkPage(need){
+      if (y + need > doc.internal.pageSize.getHeight() - 56){
+        doc.addPage();
+        y = 48;
+      }
+    }
+    function sectionTitle(text){
+      checkPage(30);
+      doc.setFillColor(10, 37, 64);
+      doc.rect(M, y, W - M*2, 22, 'F');
+      doc.setTextColor(255,255,255);
+      doc.setFont('helvetica','bold'); doc.setFontSize(11);
+      doc.text(text.toUpperCase(), M + 8, y + 15);
+      y += 32;
+      doc.setTextColor(22,40,58);
+    }
+    function kvRow(label, value){
+      if (value === undefined || value === null || value === '') return;
+      checkPage(18);
+      doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
+      doc.text(label + ':', M, y);
+      doc.setFont('helvetica','normal');
+      const lines = doc.splitTextToSize(String(value), W - M*2 - 130);
+      doc.text(lines, M + 130, y);
+      y += 14 * lines.length + 2;
+    }
+    function bodyText(text){
+      if (!text) return;
+      checkPage(30);
+      doc.setFont('helvetica','normal'); doc.setFontSize(10.5);
+      const lines = doc.splitTextToSize(text, W - M*2);
+      doc.text(lines, M, y);
+      y += 14 * lines.length + 6;
+    }
+
+    const c = currentClient, i = currentInspection, secs = currentSections;
+
+    /* photos per section, read fresh from Firestore */
+    const photosBySection = {};
+    for (const s of secs){
+      const snap = await db.collection('inspections').doc(i.id).collection('sections').doc(s.id).collection('photos').orderBy('createdAt').get();
+      photosBySection[s.id] = snap.docs.map(d => d.data());
+    }
+
+    /* header */
+    doc.setFillColor(10, 37, 64);
+    doc.rect(0, 0, W, 78, 'F');
+    doc.setTextColor(255,255,255);
+    doc.setFont('helvetica','bold'); doc.setFontSize(20);
+    doc.text('DRYSHIELD INSPECTIONS', M, 34);
+    doc.setTextColor(0, 229, 255);
+    doc.setFontSize(11);
+    doc.text('Preinspección de Humedad y Fugas  •  Florida Central', M, 54);
+    doc.setTextColor(255,255,255);
+    doc.setFontSize(9.5);
+    doc.text('Tel / WhatsApp: +1 863-256-7850  •  rygbyte.github.io/dryshield-inspections', M, 69);
+    y = 100;
+
+    doc.setTextColor(22,40,58);
+    doc.setFont('helvetica','bold'); doc.setFontSize(15);
+    doc.text('Reporte de Preinspección de Humedad', M, y);
+    y += 22;
+
+    /* client + property */
+    sectionTitle('Cliente y propiedad');
+    kvRow('Cliente', c.name);
+    kvRow('Teléfono', c.phone);
+    kvRow('Correo', c.email);
+    kvRow('Dirección', c.address);
+    kvRow('Ciudad / ZIP', c.city);
+    y += 6;
+
+    /* inspection */
+    sectionTitle('Inspección');
+    kvRow('Fecha', fmtDate(i.date));
+    kvRow('Tipo de problema', i.problemType);
+    kvRow('Estado', i.status === 'pendiente' ? 'Pendiente' : i.status === 'completada' ? 'Completada' : 'Referida a mitigación');
+    if (i.specialist) kvRow('Referido a', i.specialist);
+    if (i.findings){ y += 2; bodyText('Hallazgos: ' + i.findings); }
+    if (i.notes){ bodyText('Notas: ' + i.notes); }
+    y += 4;
+
+    /* max reading summary */
+    let maxV = null, maxLabel = '';
+    secs.forEach(s => (s.readings||[]).forEach(r => {
+      const v = Number(r.value);
+      if (!isNaN(v) && (maxV === null || v > maxV)){ maxV = v; maxLabel = wmeLabel(v).text; }
+    }));
+    sectionTitle('Resumen de lecturas');
+    if (maxV === null){
+      bodyText('No se registraron lecturas del medidor en esta inspección.');
+    } else {
+      kvRow('Lectura máxima', maxV + ' % WME (' + maxLabel + ')');
+      bodyText('Escala Protimeter (% WME): menos de 17 % = Seco · 17–19.9 % = En riesgo · 20 % o más = Húmedo.');
+    }
+    y += 4;
+
+    /* sections */
+    sectionTitle('Secciones inspeccionadas');
+    if (secs.length === 0){
+      bodyText('Sin secciones registradas.');
+    }
+    for (const s of secs){
+      checkPage(60);
+      doc.setFont('helvetica','bold'); doc.setFontSize(12);
+      doc.text('▪ ' + (s.name || 'Sección'), M, y);
+      y += 18;
+      kvRow('Medida', (s.measurementFeet ?? '—') + ' pies');
+      const readings = s.readings || [];
+      if (readings.length){
+        doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
+        doc.text('Lecturas del medidor:', M, y); y += 16;
+        readings.forEach(r => {
+          checkPage(16);
+          const lab = wmeLabel(r.value);
+          doc.setFont('helvetica','normal'); doc.setFontSize(10.5);
+          doc.text(`• ${r.area || 'Lectura'}: ${r.value} % WME (${lab.text})`, M + 10, y);
+          y += 15;
+        });
+        y += 2;
+      } else {
+        bodyText('Sin lecturas registradas en esta sección.');
+      }
+      const photos = photosBySection[s.id] || [];
+      if (photos.length){
+        doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
+        doc.text('Fotos del daño:', M, y); y += 16;
+        for (const p of photos){
+          const imgW = 240, imgH = 170;
+          checkPage(imgH + 34);
+          const dataUrl = p.dataUrl;
+          if (dataUrl){
+            try { doc.addImage(dataUrl, 'JPEG', M, y, imgW, imgH); y += imgH + 4; }
+            catch(e){ doc.setFont('helvetica','italic'); doc.setFontSize(10); doc.text('(Foto no disponible en el PDF)', M, y); y += 16; }
+          } else {
+            doc.setFont('helvetica','italic'); doc.setFontSize(10);
+            doc.text('(Foto no disponible en el PDF)', M, y); y += 16;
+          }
+          if (p.description){
+            doc.setFont('helvetica','normal'); doc.setFontSize(10);
+            const lines = doc.splitTextToSize(p.description, W - M*2);
+            doc.text(lines, M, y);
+            y += 13 * lines.length + 4;
+          }
+          y += 6;
+        }
+      }
+      y += 8;
+    }
+
+    /* legal notice */
+    sectionTitle('Alcance del servicio');
+    doc.setFont('helvetica','normal'); doc.setFontSize(9);
+    const legalLines = doc.splitTextToSize(LEGAL_NOTICE, W - M*2);
+    checkPage(legalLines.length * 12 + 30);
+    doc.text(legalLines, M, y);
+    y += legalLines.length * 12 + 14;
+
+    /* footer on every page */
+    const pages = doc.internal.getNumberOfPages();
+    for (let p = 1; p <= pages; p++){
+      doc.setPage(p);
+      doc.setFont('helvetica','normal'); doc.setFontSize(8.5);
+      doc.setTextColor(91,107,124);
+      doc.text('DryShield Inspections  •  +1 863-256-7850  •  rygbyte.github.io/dryshield-inspections', M, doc.internal.pageSize.getHeight() - 24);
+      doc.text('Página ' + p + ' de ' + pages, W - M - 60, doc.internal.pageSize.getHeight() - 24);
+    }
+
+    const safeName = (c.name || 'cliente').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const fileName = `Reporte-DryShield-${safeName}-${i.date || todayISO()}.pdf`;
+    doc.save(fileName);
+    toast('Reporte PDF descargado');
+  }catch(err){
+    toast('Error al generar el PDF: ' + err.message);
+  }finally{
+    btn.disabled = false;
+    btn.textContent = '📄 Generar reporte PDF';
+  }
+}
+</script>
+</body>
+</html>
