@@ -216,6 +216,12 @@ function statusBadge(status){
   const m = map[status] || [status || '—','gray'];
   return `<span class="badge ${m[1]}">${esc(m[0])}</span>`;
 }
+function urgencyBadge(urg){
+  const u = urg || 'Media';
+  const map = {Alta:['Urgencia: Alta','humedo'], Media:['Urgencia: Media','riesgo'], Baja:['Urgencia: Baja','seco']};
+  const m = map[u] || ['Urgencia: ' + u, 'gray'];
+  return `<span class="badge ${m[1]}">${esc(m[0])}</span>`;
+}
 function waNumber(phone){
   const d = String(phone||'').replace(/\D/g,'');
   if(!d) return '';
@@ -577,9 +583,21 @@ function openInspectionForm(insp){
     <h2>${insp ? 'Editar inspección' : 'Nueva inspección'}</h2>
     <form id="inspForm">
       <div class="field"><label>Fecha *</label><input name="date" type="date" required value="${esc(i.date || todayISO())}"></div>
+      <div class="field"><label>Fecha de seguimiento</label><input name="followUpDate" type="date" value="${esc(i.followUpDate || '')}"></div>
+      <div class="field"><label>Inspector</label><input name="inspector" value="${esc(i.inspector || 'Yovanis Gonzalez')}" placeholder="Yovanis Gonzalez"></div>
       <div class="field"><label>Tipo de problema *</label>
         <select name="problemType" required>
           ${['Techo','Pared','Cocina o baño','Aire acondicionado','Otro'].map(o => `<option value="${o}" ${i.problemType===o?'selected':''}>${o}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field"><label>Origen sospechado de la humedad</label>
+        <select name="suspectedSource">
+          ${['','Techo','Tubería','Aire acondicionado','Ventana o puerta','Cimiento o losa','Otro'].map(o => `<option value="${o}" ${i.suspectedSource===o?'selected':''}>${o||'— Seleccionar —'}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field"><label>Nivel de urgencia</label>
+        <select name="urgency">
+          ${['Baja','Media','Alta'].map(o => `<option value="${o}" ${(i.urgency||'Media')===o?'selected':''}>${o}</option>`).join('')}
         </select>
       </div>
       <div class="field"><label>Estado</label>
@@ -587,10 +605,25 @@ function openInspectionForm(insp){
           ${['pendiente','completada','referida'].map(o => `<option value="${o}" ${i.status===o?'selected':''}>${o==='pendiente'?'Pendiente':o==='completada'?'Completada':'Referida a mitigación'}</option>`).join('')}
         </select>
       </div>
-      <div class="field" id="specialistField" style="display:${i.status==='referida'?'block':'none'}">
-        <label>Especialista / empresa referida</label>
-        <input name="specialist" value="${esc(i.specialist||'')}" placeholder="Nombre de la empresa o especialista">
+      <div id="referralBlock" style="display:${i.status==='referida'?'block':'none'}">
+        <div class="field">
+          <label>Especialista / empresa referida</label>
+          <input name="specialist" value="${esc(i.specialist||'')}" placeholder="Nombre de la empresa o especialista">
+        </div>
+        <div class="field">
+          <label>Empresa de mitigación</label>
+          <input name="referredCompany" value="${esc(i.referredCompany||'')}" placeholder="Empresa de secado / mitigación">
+        </div>
+        <div class="field">
+          <label>Teléfono del especialista</label>
+          <input name="referredPhone" type="tel" value="${esc(i.referredPhone||'')}" placeholder="+1 863-555-0100">
+        </div>
+        <div class="field">
+          <label>Fecha de referencia</label>
+          <input name="referredDate" type="date" value="${esc(i.referredDate || '')}">
+        </div>
       </div>
+      <div class="field"><label>Recomendación / próximos pasos</label><textarea name="recommendation" placeholder="Qué debe hacer el cliente ahora…">${esc(i.recommendation||'')}</textarea></div>
       <div class="field"><label>Qué se encontró</label><textarea name="findings" placeholder="Hallazgos de la preinspección…">${esc(i.findings||'')}</textarea></div>
       <div class="field"><label>Notas</label><textarea name="notes" placeholder="Notas adicionales…">${esc(i.notes||'')}</textarea></div>
       <p class="muted">Al guardar se abrirá la ficha de la inspección, donde agregas las secciones por ambiente con su medida en pies, las lecturas del medidor y las fotos del daño.</p>
@@ -600,16 +633,24 @@ function openInspectionForm(insp){
       </div>
     </form>`);
   $('#statusSelect').addEventListener('change', e => {
-    $('#specialistField').style.display = e.target.value === 'referida' ? 'block' : 'none';
+    $('#referralBlock').style.display = e.target.value === 'referida' ? 'block' : 'none';
   });
   $('#inspForm').addEventListener('submit', async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const data = {
       date: fd.get('date'),
+      followUpDate: fd.get('followUpDate') || '',
+      inspector: fd.get('inspector').trim(),
       problemType: fd.get('problemType'),
+      suspectedSource: fd.get('suspectedSource') || '',
+      urgency: fd.get('urgency') || 'Media',
       status: fd.get('status'),
       specialist: fd.get('specialist').trim(),
+      referredCompany: fd.get('referredCompany').trim(),
+      referredPhone: fd.get('referredPhone').trim(),
+      referredDate: fd.get('referredDate') || '',
+      recommendation: fd.get('recommendation').trim(),
       findings: fd.get('findings').trim(),
       notes: fd.get('notes').trim(),
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -677,12 +718,16 @@ function renderInspectionDetail(){
     <div class="card">
       <div class="row between">
         <h2 style="margin:0">${fmtDate(i.date)}</h2>
-        ${statusBadge(i.status)}
+        <span>${statusBadge(i.status)}${urgencyBadge(i.urgency)}</span>
       </div>
+      ${i.followUpDate ? `<p style="margin:10px 0 0">📅 <b>Fecha de seguimiento: ${fmtDate(i.followUpDate)}</b></p>` : ''}
       <dl class="kv">
         <dt>Cliente</dt><dd>${esc(c.name)}</dd>
         <dt>Problema</dt><dd>${esc(i.problemType || '—')}</dd>
-        ${i.specialist ? `<dt>Referido a</dt><dd>${esc(i.specialist)}</dd>` : ''}
+        ${i.inspector ? `<dt>Inspector</dt><dd>${esc(i.inspector)}</dd>` : ''}
+        ${i.suspectedSource ? `<dt>Origen sospechado</dt><dd>${esc(i.suspectedSource)}</dd>` : ''}
+        ${i.status === 'referida' ? `${i.specialist ? `<dt>Referido a</dt><dd>${esc(i.specialist)}</dd>` : ''}${i.referredCompany ? `<dt>Empresa</dt><dd>${esc(i.referredCompany)}</dd>` : ''}${i.referredPhone ? `<dt>Tel. especialista</dt><dd>${esc(i.referredPhone)}</dd>` : ''}${i.referredDate ? `<dt>Fecha de referencia</dt><dd>${fmtDate(i.referredDate)}</dd>` : ''}` : ''}
+        ${i.recommendation ? `<dt>Recomendación</dt><dd>${esc(i.recommendation)}</dd>` : ''}
         ${i.findings ? `<dt>Hallazgos</dt><dd>${esc(i.findings)}</dd>` : ''}
         ${i.notes ? `<dt>Notas</dt><dd>${esc(i.notes)}</dd>` : ''}
       </dl>
@@ -716,7 +761,7 @@ function renderSection(s){
         <button class="btn btn-danger btn-sm" onclick="deleteSection('${s.id}')">✕</button>
       </span>
     </div>
-    <div class="sub">Medida: <b>${esc(s.measurementFeet ?? '—')} pies</b></div>
+    <div class="sub">Medida: <b>${esc(s.measurementFeet ?? '—')} pies</b>${s.material ? ` · Material: <b>${esc(s.material)}</b>` : ''}</div>
 
     <h3 style="font-size:14px;margin:12px 0 4px">Lecturas del medidor (% WME)</h3>
     ${readings.length === 0 ? '<p class="muted">Sin lecturas todavía.</p>' : readings.map((r,idx) => {
@@ -754,6 +799,11 @@ function openSectionForm(sectionId){
         </div>
       </div>
       <div class="field"><label>Medida en pies *</label><input name="measurementFeet" type="number" min="0" step="0.1" required value="${esc(s ? s.measurementFeet : '')}" placeholder="Ej. 12"></div>
+      <div class="field"><label>Material afectado</label>
+        <select name="material">
+          ${['','Drywall','Madera','Concreto','Losa o baldosa','Otro'].map(o => `<option value="${o}" ${s && s.material===o?'selected':''}>${o||'— Seleccionar —'}</option>`).join('')}
+        </select>
+      </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
         <button type="submit" class="btn btn-primary">Guardar</button>
@@ -765,6 +815,7 @@ function openSectionForm(sectionId){
     const data = {
       name: fd.get('name').trim(),
       measurementFeet: parseFloat(fd.get('measurementFeet')),
+      material: fd.get('material') || '',
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
     };
     try{
@@ -1004,9 +1055,19 @@ async function generatePDF(){
     /* inspection */
     sectionTitle('Inspección');
     kvRow('Fecha', fmtDate(i.date));
+    kvRow('Fecha de seguimiento', i.followUpDate ? fmtDate(i.followUpDate) : '');
+    kvRow('Inspector', i.inspector);
     kvRow('Tipo de problema', i.problemType);
+    kvRow('Origen sospechado', i.suspectedSource);
+    kvRow('Nivel de urgencia', i.urgency || 'Media');
     kvRow('Estado', i.status === 'pendiente' ? 'Pendiente' : i.status === 'completada' ? 'Completada' : 'Referida a mitigación');
-    if (i.specialist) kvRow('Referido a', i.specialist);
+    if (i.status === 'referida'){
+      if (i.specialist) kvRow('Referido a', i.specialist);
+      if (i.referredCompany) kvRow('Empresa de mitigación', i.referredCompany);
+      if (i.referredPhone) kvRow('Teléfono del especialista', i.referredPhone);
+      if (i.referredDate) kvRow('Fecha de referencia', fmtDate(i.referredDate));
+    }
+    if (i.recommendation){ y += 2; bodyText('Recomendación: ' + i.recommendation); }
     if (i.findings){ y += 2; bodyText('Hallazgos: ' + i.findings); }
     if (i.notes){ bodyText('Notas: ' + i.notes); }
     y += 4;
@@ -1037,6 +1098,7 @@ async function generatePDF(){
       doc.text('▪ ' + (s.name || 'Sección'), M, y);
       y += 18;
       kvRow('Medida', (s.measurementFeet ?? '—') + ' pies');
+      kvRow('Material afectado', s.material);
       const readings = s.readings || [];
       if (readings.length){
         doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
