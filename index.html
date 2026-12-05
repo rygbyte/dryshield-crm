@@ -18,7 +18,7 @@
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0}
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:16px;line-height:1.45}
-  header.app-header{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;padding:16px 16px 14px;position:sticky;top:0;z-index:20}
+  header.app-header{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;padding:16px 16px 14px;position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:10px}
   .brand{display:flex;align-items:center;gap:10px}
   .brand .shield{width:42px;height:42px;flex:0 0 42px;border-radius:12px;background:rgba(0,200,240,.15);border:1.5px solid var(--cyan);display:flex;align-items:center;justify-content:center;font-size:22px}
   .brand h1{font-size:19px;margin:0;letter-spacing:.5px;line-height:1.1}
@@ -106,6 +106,14 @@
   .kv dd{margin:0}
   .divider{border:none;border-top:1px solid var(--line);margin:14px 0}
   .legal{font-size:12px;color:var(--muted);background:#f4f8fb;border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:10px}
+  /* login */
+  .login-wrap{max-width:420px;margin:48px auto 0;padding:0 4px}
+  .login-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px 20px;text-align:center;box-shadow:0 8px 24px rgba(10,37,64,.08)}
+  .login-card .shield{width:64px;height:64px;margin:0 auto 12px;border-radius:18px;background:var(--navy);border:2px solid var(--cyan);display:flex;align-items:center;justify-content:center;font-size:32px}
+  .login-card h2{margin:6px 0 2px}
+  .login-card .muted{margin:0 0 8px}
+  .login-error{background:#fbe3e3;color:#a02c2c;border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0;text-align:left}
+  #signOutBtn{flex:0 0 auto;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -117,11 +125,29 @@
       <p>Control de clientes · Florida Central</p>
     </div>
   </div>
+  <button id="signOutBtn" class="btn btn-ghost btn-sm" hidden>Cerrar sesión</button>
 </header>
 
 <main>
+  <!-- INICIO DE SESIÓN -->
+  <section id="view-login">
+    <div class="login-wrap">
+      <div class="login-card">
+        <div class="shield">🛡️</div>
+        <h2>DRYSHIELD <span style="color:var(--cyan)">INSPECTIONS</span></h2>
+        <p class="muted">Inicia sesión para ver los clientes</p>
+        <form id="loginForm">
+          <div class="field" style="text-align:left"><label>Correo electrónico</label><input id="loginEmail" type="email" required autocomplete="email" placeholder="tu@correo.com"></div>
+          <div class="field" style="text-align:left"><label>Contraseña</label><input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Tu contraseña"></div>
+          <div id="loginError" class="login-error" hidden></div>
+          <button type="submit" class="btn btn-primary btn-block" id="loginSubmit">Entrar</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
   <!-- LISTA DE CLIENTES -->
-  <section id="view-list">
+  <section id="view-list" hidden>
     <div class="counters">
       <div class="counter"><b id="countClients">0</b><span>Clientes</span></div>
       <div class="counter"><b id="countPending">0</b><span>Pendientes</span></div>
@@ -154,7 +180,7 @@
   </section>
 </main>
 
-<button class="fab" id="fabAdd">+ Nuevo cliente</button>
+<button class="fab" id="fabAdd" hidden>+ Nuevo cliente</button>
 
 <div class="overlay" id="modalOverlay" hidden>
   <div class="modal" id="modalBox"></div>
@@ -217,17 +243,76 @@ let searchTerm = '';
 let filter = 'all';
 let ready = false;
 
-/* ---------- auth ---------- */
+/* ---------- auth (correo y contraseña) ---------- */
+function showLoginError(msg){
+  const b = $('#loginError');
+  b.textContent = msg;
+  b.hidden = false;
+}
+function loginErrorMessage(err){
+  switch (err && err.code){
+    case 'auth/invalid-email': return 'El correo no es válido. Revísalo e inténtalo de nuevo.';
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+    case 'auth/invalid-credential': return 'Correo o contraseña incorrectos. Inténtalo de nuevo.';
+    case 'auth/too-many-requests': return 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.';
+    case 'auth/network-request-failed': return 'Sin conexión a internet. Revisa tu conexión e inténtalo de nuevo.';
+    case 'auth/user-disabled': return 'Esta cuenta está deshabilitada. Contacta al administrador.';
+    default: return 'No se pudo iniciar sesión. Inténtalo de nuevo.';
+  }
+}
+function stopData(){
+  if (unsubClients){ unsubClients(); unsubClients = null; }
+  if (unsubInspections){ unsubInspections(); unsubInspections = null; }
+  if (unsubSections){ unsubSections(); unsubSections = null; }
+  clearPhotoListeners();
+  clients = []; inspections = []; currentSections = [];
+  currentClient = null; currentInspection = null;
+  $('#listLoading').hidden = false;
+  $('#listLoading').textContent = 'Conectando con la nube…';
+}
 auth.onAuthStateChanged(user => {
-  if (user && !ready) { ready = true; initData(); }
+  if (user) {
+    $('#signOutBtn').hidden = false;
+    if (!ready) { ready = true; initData(); }
+    if (!$('#view-login').hidden) showView('list');
+  } else {
+    ready = false;
+    $('#signOutBtn').hidden = true;
+    stopData();
+    showView('login');
+  }
 });
-auth.signInAnonymously().catch(e => {
-  $('#listLoading').textContent = 'No se pudo conectar: ' + e.message;
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = $('#loginEmail').value.trim();
+  const password = $('#loginPassword').value;
+  $('#loginError').hidden = true;
+  if (!email || !password){ showLoginError('Escribe tu correo y tu contraseña.'); return; }
+  const btn = $('#loginSubmit');
+  btn.disabled = true;
+  btn.textContent = 'Entrando…';
+  try {
+    await auth.signInWithEmailAndPassword(email, password);
+    // onAuthStateChanged cambia a la lista de clientes
+  } catch (err) {
+    showLoginError(loginErrorMessage(err));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Entrar';
+  }
+});
+$('#signOutBtn').addEventListener('click', async () => {
+  try { await auth.signOut(); toast('Sesión cerrada'); }
+  catch (err) { toast('Error: ' + err.message); }
 });
 
 /* ---------- data subscriptions ---------- */
+let unsubClients = null;
+let unsubInspections = null;
+
 function initData(){
-  db.collection('clients').orderBy('createdAt','desc').onSnapshot(snap => {
+  unsubClients = db.collection('clients').orderBy('createdAt','desc').onSnapshot(snap => {
     clients = snap.docs.map(d => ({id:d.id, ...d.data()}));
     renderList();
     if (currentClient) {
@@ -236,7 +321,7 @@ function initData(){
     }
   }, err => toast('Error al cargar clientes: ' + err.message));
 
-  db.collection('inspections').orderBy('createdAt','desc').onSnapshot(snap => {
+  unsubInspections = db.collection('inspections').orderBy('createdAt','desc').onSnapshot(snap => {
     inspections = snap.docs.map(d => ({id:d.id, ...d.data()}));
     renderList();
     if (currentClient) renderClientDetail();
@@ -253,10 +338,11 @@ function clientHasReferred(clientId){ return inspectionsFor(clientId).some(i => 
 
 /* ---------- views ---------- */
 function showView(name){
+  $('#view-login').hidden = name !== 'login';
   $('#view-list').hidden = name !== 'list';
   $('#view-client').hidden = name !== 'client';
   $('#view-inspection').hidden = name !== 'inspection';
-  $('#fabAdd').style.display = name === 'list' ? '' : 'none';
+  $('#fabAdd').hidden = name !== 'list';
   window.scrollTo(0,0);
 }
 
