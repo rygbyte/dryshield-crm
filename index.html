@@ -186,6 +186,7 @@
         <div class="field"><label>Rol</label>
           <select id="newUserRole">
             <option value="inspector">Inspector</option>
+            <option value="ventas">Ventas</option>
             <option value="admin">Administrador</option>
           </select>
         </div>
@@ -365,6 +366,13 @@ let currentProfile = null;
 let unsubUsers = null;
 let systemUsers = [];
 
+function myRole(){
+  if (!currentUser) return '';
+  if (ADMIN_EMAILS.includes((currentUser.email || '').toLowerCase())) return 'admin';
+  return (currentProfile && currentProfile.role) || 'inspector';
+}
+function canDelete(){ return myRole() !== 'ventas'; }
+function canInspect(){ return myRole() !== 'ventas'; }
 function isAdmin(){
   if (!currentUser) return false;
   if (ADMIN_EMAILS.includes((currentUser.email || '').toLowerCase())) return true;
@@ -403,7 +411,7 @@ function renderUsers(){
         <span class="badge ${u.active === false ? 'humedo' : 'seco'}">${u.active === false ? 'Desactivado' : 'Activo'}</span>
       </div>
       <div style="margin-top:6px">
-        <span class="badge gray">${u.role === 'admin' ? 'Administrador' : 'Inspector'}</span>
+        <span class="badge gray">${u.role === 'admin' ? 'Administrador' : (u.role === 'ventas' ? 'Ventas' : 'Inspector')}</span>
       </div>
       <div class="row" style="margin-top:10px">
         <button class="btn btn-ghost btn-sm" data-user-reset="${esc(u.email || '')}">Enviar correo para cambiar contraseña</button>
@@ -706,7 +714,7 @@ function renderClientDetail(){
         <h2 style="margin:0">${esc(c.name)}</h2>
         <span>
           <button class="btn btn-ghost btn-sm" onclick="openClientForm(currentClient)">Editar</button>
-          <button class="btn btn-danger btn-sm" onclick="deleteClient(currentClient)">Eliminar</button>
+          ${canDelete() ? '<button class="btn btn-danger btn-sm" onclick="deleteClient(currentClient)">Eliminar</button>' : ''}
         </span>
       </div>
       <dl class="kv">
@@ -727,7 +735,7 @@ function renderClientDetail(){
 
     <div class="row between">
       <h3 style="margin:0">Inspecciones (${ins.length})</h3>
-      <button class="btn btn-primary btn-sm" onclick="openInspectionForm(null)">+ Nueva inspección</button>
+      ${canInspect() ? '<button class="btn btn-primary btn-sm" onclick="openInspectionForm(null)">+ Nueva inspección</button>' : ''}
     </div>
     ${ins.length === 0 ? `<div class="empty"><p>Sin inspecciones todavía.<br>Toca <b>+ Nueva inspección</b> para crear la primera.</p></div>` : ins.map(i => `
       <div class="card client-card" onclick="openInspection('${i.id}')">
@@ -898,15 +906,15 @@ function renderInspectionDetail(){
       </dl>
       <div class="row">
         <button class="btn btn-primary" id="pdfBtn">📄 Generar reporte PDF</button>
-        <button class="btn btn-ghost" onclick="openInspectionForm(currentInspection)">Editar</button>
-        <button class="btn btn-danger" onclick="deleteInspection(currentInspection)">Eliminar</button>
+        ${canInspect() ? '<button class="btn btn-ghost" onclick="openInspectionForm(currentInspection)">Editar</button>' : ''}
+        ${canDelete() ? '<button class="btn btn-danger" onclick="deleteInspection(currentInspection)">Eliminar</button>' : ''}
       </div>
       <p class="muted" style="margin:8px 0 0">${secs.length} sección${secs.length===1?'':'es'} · ${totalPhotos} foto${totalPhotos===1?'':'s'}</p>
     </div>
 
     <div class="row between">
       <h3 style="margin:0">Secciones</h3>
-      <button class="btn btn-primary btn-sm" onclick="openSectionForm(null)">+ Agregar sección</button>
+      ${canInspect() ? '<button class="btn btn-primary btn-sm" onclick="openSectionForm(null)">+ Agregar sección</button>' : ''}
     </div>
     ${secs.length === 0 ? `<div class="empty"><p>Sin secciones todavía.<br>Agrega la primera sección por ambiente (cocina, baño, techo, sala…) con su medida en pies, lecturas y fotos del daño.</p></div>` : secs.map(s => renderSection(s)).join('')}
   `;
