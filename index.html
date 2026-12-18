@@ -141,6 +141,7 @@
           <div class="field" style="text-align:left"><label>Contraseña</label><input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Tu contraseña"></div>
           <div id="loginError" class="login-error" hidden></div>
           <button type="submit" class="btn btn-primary btn-block" id="loginSubmit">Entrar</button>
+          <button type="button" class="back-link" id="forgotPassword" style="margin-top:10px">¿Olvidaste tu contraseña?</button>
         </form>
       </div>
     </div>
@@ -339,6 +340,16 @@ $('#loginForm').addEventListener('submit', async e => {
   } finally {
     btn.disabled = false;
     btn.textContent = 'Entrar';
+  }
+});
+$('#forgotPassword').addEventListener('click', async () => {
+  const email = $('#loginEmail').value.trim();
+  if (!email){ showLoginError('Escribe tu correo arriba y toca de nuevo «¿Olvidaste tu contraseña?»'); return; }
+  try {
+    await auth.sendPasswordResetEmail(email);
+    showLoginError('Te enviamos un correo a ' + email + ' para crear una contraseña nueva. Revisa tu bandeja de entrada.');
+  } catch (err) {
+    showLoginError(loginErrorMessage(err));
   }
 });
 $('#signOutBtn').addEventListener('click', async () => {
