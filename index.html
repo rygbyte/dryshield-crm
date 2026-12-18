@@ -154,6 +154,10 @@
       <div class="counter"><b id="countReferred">0</b><span>Referidas</span></div>
     </div>
     <input id="searchInput" class="search" type="search" placeholder="Buscar por nombre, ciudad o teléfono…" autocomplete="off">
+    <div class="row between" style="margin:4px 0 2px">
+      <h2 style="margin:0">Clientes</h2>
+      <button id="usersBtn" class="btn btn-navy btn-sm" hidden>👥 Usuarios</button>
+    </div>
     <div class="chips">
       <button class="chip active" data-filter="all">Todos</button>
       <button class="chip" data-filter="pending">Pendientes</button>
@@ -165,6 +169,30 @@
       <p><b>Sin clientes todavía</b><br>Toca <b>+ Nuevo cliente</b> para agregar el primero.</p>
     </div>
     <div id="listLoading" class="loading">Conectando con la nube…</div>
+  </section>
+
+  <!-- USUARIOS (solo administrador) -->
+  <section id="view-users" hidden>
+    <button class="back-link" id="backFromUsers">‹ Clientes</button>
+    <h2>Usuarios del sistema</h2>
+    <p class="muted">Solo tú puedes crear cuentas. Cada trabajador entra con su correo y la contraseña temporal que le des; puede cambiarla con «¿Olvidaste tu contraseña?» si se lo pides por correo.</p>
+    <div class="card">
+      <h3 style="margin-top:0">Crear usuario</h3>
+      <form id="createUserForm">
+        <div class="field"><label>Nombre</label><input id="newUserName" type="text" required placeholder="Nombre del trabajador"></div>
+        <div class="field"><label>Correo electrónico</label><input id="newUserEmail" type="email" required placeholder="trabajador@correo.com"></div>
+        <div class="field"><label>Contraseña temporal (mínimo 6 caracteres)</label><input id="newUserPassword" type="text" required minlength="6" placeholder="Contraseña temporal"></div>
+        <div class="field"><label>Rol</label>
+          <select id="newUserRole">
+            <option value="inspector">Inspector</option>
+            <option value="admin">Administrador</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="createUserSubmit">Crear usuario</button>
+      </form>
+    </div>
+    <h3>Usuarios creados</h3>
+    <div id="userList"><p class="muted">Cargando…</p></div>
   </section>
 
   <!-- FICHA DEL CLIENTE -->
@@ -277,13 +305,18 @@ function stopData(){
   $('#listLoading').hidden = false;
   $('#listLoading').textContent = 'Conectando con la nube…';
 }
-auth.onAuthStateChanged(user => {
+auth.onAuthStateChanged(async user => {
   if (user) {
+    const ok = await loadProfile(user);
+    if (!ok) return;
     $('#signOutBtn').hidden = false;
     if (!ready) { ready = true; initData(); }
     if (!$('#view-login').hidden) showView('list');
   } else {
     ready = false;
+    currentUser = null; currentProfile = null;
+    $('#usersBtn').hidden = true;
+    if (unsubUsers){ unsubUsers(); unsubUsers = null; }
     $('#signOutBtn').hidden = true;
     stopData();
     showView('login');
@@ -311,6 +344,126 @@ $('#loginForm').addEventListener('submit', async e => {
 $('#signOutBtn').addEventListener('click', async () => {
   try { await auth.signOut(); toast('Sesión cerrada'); }
   catch (err) { toast('Error: ' + err.message); }
+});
+
+
+/* ---------- usuarios (solo administrador) ---------- */
+const ADMIN_EMAILS = ['dryshieldinspections@gmail.com', 'yovanisgonzalez2022@gmail.com'];
+let currentUser = null;
+let currentProfile = null;
+let unsubUsers = null;
+let systemUsers = [];
+
+function isAdmin(){
+  if (!currentUser) return false;
+  if (ADMIN_EMAILS.includes((currentUser.email || '').toLowerCase())) return true;
+  return !!(currentProfile && currentProfile.role === 'admin' && currentProfile.active !== false);
+}
+
+async function loadProfile(user){
+  currentUser = user;
+  currentProfile = null;
+  try {
+    const doc = await db.collection('users').doc(user.uid).get();
+    if (doc.exists) currentProfile = doc.data();
+  } catch (e) { /* sin perfil: se trata como usuario normal */ }
+  if (currentProfile && currentProfile.active === false){
+    toast('Tu cuenta está desactivada. Contacta al administrador.');
+    await auth.signOut();
+    return false;
+  }
+  $('#usersBtn').hidden = !isAdmin();
+  return true;
+}
+
+function renderUsers(){
+  const box = $('#userList');
+  if (!systemUsers.length){
+    box.innerHTML = '<p class="muted">Todavía no has creado usuarios.</p>';
+    return;
+  }
+  box.innerHTML = systemUsers.map(u => `
+    <div class="card">
+      <div class="row between">
+        <div>
+          <div style="font-weight:700;color:var(--navy)">${esc(u.name || 'Sin nombre')}</div>
+          <div class="muted">${esc(u.email || '')}</div>
+        </div>
+        <span class="badge ${u.active === false ? 'humedo' : 'seco'}">${u.active === false ? 'Desactivado' : 'Activo'}</span>
+      </div>
+      <div style="margin-top:6px">
+        <span class="badge gray">${u.role === 'admin' ? 'Administrador' : 'Inspector'}</span>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn btn-ghost btn-sm" data-user-reset="${esc(u.email || '')}">Enviar correo para cambiar contraseña</button>
+        <button class="btn ${u.active === false ? 'btn-navy' : 'btn-danger'} btn-sm" data-user-toggle="${esc(u.id)}" data-active="${u.active === false ? '0' : '1'}">${u.active === false ? 'Reactivar' : 'Desactivar'}</button>
+      </div>
+    </div>`).join('');
+  box.querySelectorAll('[data-user-toggle]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const makeActive = btn.dataset.active === '0';
+      try {
+        await db.collection('users').doc(btn.dataset.userToggle).update({active: makeActive});
+        toast(makeActive ? 'Usuario reactivado' : 'Usuario desactivado');
+      } catch (err) { toast('Error: ' + err.message); }
+    });
+  });
+  box.querySelectorAll('[data-user-reset]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      try {
+        await auth.sendPasswordResetEmail(btn.dataset.userReset);
+        toast('Correo enviado a ' + btn.dataset.userReset);
+      } catch (err) { toast('Error: ' + err.message); }
+    });
+  });
+}
+
+function openUsers(){
+  if (!isAdmin()){ toast('Solo el administrador puede ver esta sección'); return; }
+  showView('users');
+  if (!unsubUsers){
+    unsubUsers = db.collection('users').orderBy('createdAt','desc').onSnapshot(snap => {
+      systemUsers = snap.docs.map(d => ({id:d.id, ...d.data()}));
+      renderUsers();
+    }, err => { $('#userList').innerHTML = '<p class="muted">Error al cargar usuarios: ' + esc(err.message) + '</p>'; });
+  }
+}
+$('#usersBtn').addEventListener('click', openUsers);
+$('#backFromUsers').addEventListener('click', () => showView('list'));
+
+$('#createUserForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!isAdmin()){ toast('Solo el administrador puede crear usuarios'); return; }
+  const name = $('#newUserName').value.trim();
+  const email = $('#newUserEmail').value.trim().toLowerCase();
+  const password = $('#newUserPassword').value;
+  const role = $('#newUserRole').value;
+  const btn = $('#createUserSubmit');
+  btn.disabled = true; btn.textContent = 'Creando…';
+  // App secundaria: crea la cuenta sin cerrar la sesión del administrador
+  let secondary = null;
+  try {
+    secondary = firebase.initializeApp(firebaseConfig, 'secondary-' + Date.now());
+    const cred = await secondary.auth().createUserWithEmailAndPassword(email, password);
+    await db.collection('users').doc(cred.user.uid).set({
+      name, email, role, active: true,
+      createdBy: currentUser ? currentUser.email : '',
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    await secondary.auth().signOut();
+    e.target.reset();
+    toast('Usuario creado: ' + email);
+  } catch (err) {
+    const msgs = {
+      'auth/email-already-in-use': 'Ese correo ya tiene una cuenta.',
+      'auth/invalid-email': 'El correo no es válido.',
+      'auth/weak-password': 'La contraseña es muy débil (mínimo 6 caracteres).'
+    };
+    toast(msgs[err.code] || ('Error: ' + err.message));
+  } finally {
+    if (secondary) { try { await secondary.delete(); } catch (e2) {} }
+    btn.disabled = false; btn.textContent = 'Crear usuario';
+  }
 });
 
 /* ---------- data subscriptions ---------- */
@@ -348,6 +501,7 @@ function showView(name){
   $('#view-list').hidden = name !== 'list';
   $('#view-client').hidden = name !== 'client';
   $('#view-inspection').hidden = name !== 'inspection';
+  $('#view-users').hidden = name !== 'users';
   $('#fabAdd').hidden = name !== 'list';
   window.scrollTo(0,0);
 }
