@@ -1159,6 +1159,14 @@ const PDF_T = {
 };
 async function generatePDF(lang){
   const T = PDF_T[lang] || PDF_T.es;
+  /* system values are stored in Spanish; translate the known ones for the English report */
+  const VAL_EN = {'Techo':'Roof','Pared':'Wall','Cocina o baño':'Kitchen or bathroom','Aire acondicionado':'Air conditioning','Otro':'Other','Baja':'Low','Media':'Medium','Alta':'High','Madera':'Wood','Concreto':'Concrete','Losa o baldosa':'Tile','Seco':'Dry','En riesgo':'At risk','Húmedo':'Wet','Cocina':'Kitchen','Baño':'Bathroom','Sala':'Living room','Dormitorio':'Bedroom','Garaje':'Garage','Lavandería':'Laundry room'};
+  const trVal = v => (lang === 'en' && VAL_EN[v]) ? VAL_EN[v] : v;
+  const fmtDateLang = iso => {
+    if (!iso) return '—';
+    const d = new Date(iso + 'T12:00:00');
+    return d.toLocaleDateString(lang === 'en' ? 'en-US' : 'es-ES', {day:'numeric', month:'short', year:'numeric'});
+  };
   const btn = lang === 'en' ? $('#pdfBtnEn') : $('#pdfBtn');
   if (!btn) return;
   btn.disabled = true;
@@ -1249,18 +1257,18 @@ async function generatePDF(lang){
 
     /* inspection */
     sectionTitle(T.insp);
-    kvRow(T.date, fmtDate(i.date));
-    kvRow(T.follow, i.followUpDate ? fmtDate(i.followUpDate) : '');
+    kvRow(T.date, fmtDateLang(i.date));
+    kvRow(T.follow, i.followUpDate ? fmtDateLang(i.followUpDate) : '');
     kvRow(T.inspector, i.inspector);
-    kvRow(T.problem, i.problemType);
+    kvRow(T.problem, trVal(i.problemType));
     kvRow(T.source, i.suspectedSource);
-    kvRow(T.urgency, i.urgency || 'Media');
+    kvRow(T.urgency, trVal(i.urgency || 'Media'));
     kvRow(T.status, i.status === 'pendiente' ? T.pendiente : i.status === 'completada' ? T.completada : T.referida);
     if (i.status === 'referida'){
       if (i.specialist) kvRow(T.referredTo, i.specialist);
       if (i.referredCompany) kvRow(T.company, i.referredCompany);
       if (i.referredPhone) kvRow(T.specPhone, i.referredPhone);
-      if (i.referredDate) kvRow(T.refDate, fmtDate(i.referredDate));
+      if (i.referredDate) kvRow(T.refDate, fmtDateLang(i.referredDate));
     }
     if (i.recommendation){ y += 2; bodyText(T.rec + ': ' + i.recommendation); }
     if (i.findings){ y += 2; bodyText(T.findings + ': ' + i.findings); }
@@ -1271,7 +1279,7 @@ async function generatePDF(lang){
     let maxV = null, maxLabel = '';
     secs.forEach(s => (s.readings||[]).forEach(r => {
       const v = Number(r.value);
-      if (!isNaN(v) && (maxV === null || v > maxV)){ maxV = v; maxLabel = wmeLabel(v).text; }
+      if (!isNaN(v) && (maxV === null || v > maxV)){ maxV = v; maxLabel = trVal(wmeLabel(v).text); }
     }));
     sectionTitle(T.summary);
     if (maxV === null){
@@ -1290,10 +1298,10 @@ async function generatePDF(lang){
     for (const s of secs){
       checkPage(60);
       doc.setFont('helvetica','bold'); doc.setFontSize(12);
-      doc.text(s.name || T.section, M, y);
+      doc.text(trVal(s.name) || T.section, M, y);
       y += 18;
       kvRow(T.measure, (s.measurementFeet ?? '—') + ' ' + T.feet);
-      kvRow(T.material, s.material);
+      kvRow(T.material, trVal(s.material));
       const readings = s.readings || [];
       if (readings.length){
         doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
@@ -1302,7 +1310,7 @@ async function generatePDF(lang){
           checkPage(16);
           const lab = wmeLabel(r.value);
           doc.setFont('helvetica','normal'); doc.setFontSize(10.5);
-          doc.text(`• ${r.area || T.reading}: ${r.value} % WME (${lab.text})`, M + 10, y);
+          doc.text(`• ${trVal(r.area) || T.reading}: ${r.value} % WME (${trVal(lab.text)})`, M + 10, y);
           y += 15;
         });
         y += 2;
@@ -1356,7 +1364,7 @@ async function generatePDF(lang){
     }
 
     const safeName = (c.name || 'cliente').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-    const fileName = `Reporte-DryShield-${safeName}-${i.date || todayISO()}.pdf`;
+    const fileName = `${lang === 'en' ? 'Report' : 'Reporte'}-DryShield-${safeName}-${i.date || todayISO()}-${lang.toUpperCase()}.pdf`;
     doc.save(fileName);
     toast(T.done);
   }catch(err){
