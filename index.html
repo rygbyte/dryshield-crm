@@ -1184,8 +1184,8 @@ async function generatePDF(){
       doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
       doc.text(label + ':', M, y);
       doc.setFont('helvetica','normal');
-      const lines = doc.splitTextToSize(String(value), W - M*2 - 130);
-      doc.text(lines, M + 130, y);
+      const lines = doc.splitTextToSize(String(value), W - M*2 - 155);
+      doc.text(lines, M + 155, y);
       y += 14 * lines.length + 2;
     }
     function bodyText(text){
@@ -1218,6 +1218,11 @@ async function generatePDF(){
     doc.setTextColor(255,255,255);
     doc.setFontSize(9.5);
     doc.text('Tel / WhatsApp: +1 863-256-2572  •  www.dryshieldinspections.com', M, 69);
+    try{
+      const logo = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = 'logo-blanco.png'; });
+      const lh = 62, lw = lh * logo.naturalWidth / logo.naturalHeight;
+      doc.addImage(logo, 'PNG', W - M - lw, 8, lw, lh);
+    }catch(e){}
     y = 100;
 
     doc.setTextColor(22,40,58);
@@ -1277,7 +1282,7 @@ async function generatePDF(){
     for (const s of secs){
       checkPage(60);
       doc.setFont('helvetica','bold'); doc.setFontSize(12);
-      doc.text('▪ ' + (s.name || 'Sección'), M, y);
+      doc.text(s.name || 'Sección', M, y);
       y += 18;
       kvRow('Medida', (s.measurementFeet ?? '—') + ' pies');
       kvRow('Material afectado', s.material);
@@ -1300,24 +1305,25 @@ async function generatePDF(){
       if (photos.length){
         doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
         doc.text('Fotos del daño:', M, y); y += 16;
-        for (const p of photos){
-          const imgW = 240, imgH = 170;
-          checkPage(imgH + 34);
-          const dataUrl = p.dataUrl;
-          if (dataUrl){
-            try { doc.addImage(dataUrl, 'JPEG', M, y, imgW, imgH); y += imgH + 4; }
-            catch(e){ doc.setFont('helvetica','italic'); doc.setFontSize(10); doc.text('(Foto no disponible en el PDF)', M, y); y += 16; }
-          } else {
-            doc.setFont('helvetica','italic'); doc.setFontSize(10);
-            doc.text('(Foto no disponible en el PDF)', M, y); y += 16;
+        const colW = (W - M*2 - 12) / 2, imgH = colW * 0.72;
+        for (let pi = 0; pi < photos.length; pi += 2){
+          checkPage(imgH + 30);
+          let rowH = imgH;
+          for (let col = 0; col < 2 && pi + col < photos.length; col++){
+            const p = photos[pi + col];
+            const x = M + col * (colW + 12);
+            if (p.dataUrl){
+              try { doc.addImage(p.dataUrl, 'JPEG', x, y, colW, imgH); }
+              catch(e){ doc.setFont('helvetica','italic'); doc.setFontSize(10); doc.text('(Foto no disponible)', x, y + 14); }
+            }
+            if (p.description){
+              doc.setFont('helvetica','normal'); doc.setFontSize(9.5);
+              const lines = doc.splitTextToSize(p.description, colW);
+              doc.text(lines, x, y + imgH + 12);
+              rowH = Math.max(rowH, imgH + 12 + 12 * lines.length);
+            }
           }
-          if (p.description){
-            doc.setFont('helvetica','normal'); doc.setFontSize(10);
-            const lines = doc.splitTextToSize(p.description, W - M*2);
-            doc.text(lines, M, y);
-            y += 13 * lines.length + 4;
-          }
-          y += 6;
+          y += rowH + 10;
         }
       }
       y += 8;
