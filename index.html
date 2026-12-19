@@ -935,7 +935,7 @@ function renderSection(s){
     <div class="row between">
       <b style="font-size:16px;color:var(--navy)">🧱 ${esc(s.name)}</b>
       <span>
-        <button class="btn btn-ghost btn-sm" onclick="openSectionForm(${JSON.stringify(s.id)})">Editar</button>
+        <button class="btn btn-ghost btn-sm" onclick="openSectionForm('${s.id}')">Editar</button>
         <button class="btn btn-danger btn-sm" onclick="deleteSection('${s.id}')">✕</button>
       </span>
     </div>
