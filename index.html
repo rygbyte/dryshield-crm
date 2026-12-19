@@ -831,8 +831,13 @@ function openInspectionForm(insp){
     try{
       if (insp){
         await db.collection('inspections').doc(insp.id).update(data);
+        Object.assign(insp, data);
+        const idx = inspections.findIndex(x => x.id === insp.id);
+        if (idx >= 0) inspections[idx] = insp;
+        currentInspection = insp;
         toast('Inspección actualizada');
         closeModal();
+        renderInspectionDetail();
       } else {
         data.clientId = currentClient.id;
         data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
@@ -1096,8 +1101,8 @@ function openPhotoForm(sectionId){
   openModal(`
     <h2>Subir foto del daño</h2>
     <form id="photoForm">
-      <div class="field"><label>Foto (cámara o galería) *</label>
-        <input id="photoInput" type="file" accept="image/*" capture="environment" required>
+      <div class="field"><label>Fotos (cámara o galería, puedes elegir varias) *</label>
+        <input id="photoInput" type="file" accept="image/*,.heic,.heif" multiple required>
       </div>
       <div class="field"><label>Descripción (opcional)</label><input name="description" placeholder="Ej. Mancha de humedad en el techo"></div>
       <p class="muted" id="uploadStatus"></p>
@@ -1108,17 +1113,21 @@ function openPhotoForm(sectionId){
     </form>`);
   $('#photoForm').addEventListener('submit', async e => {
     e.preventDefault();
-    const file = $('#photoInput').files[0];
-    if (!file){ toast('Elige una foto primero'); return; }
+    const files = [...$('#photoInput').files];
+    if (!files.length){ toast('Elige una foto primero'); return; }
     const fd = new FormData(e.target);
     const btn = $('#photoSubmit');
     btn.disabled = true;
-    $('#uploadStatus').textContent = 'Comprimiendo y guardando foto…';
     try{
-      const dataUrl = await compressPhoto(file);
-      await db.collection('inspections').doc(currentInspection.id).collection('sections').doc(sectionId)
-        .collection('photos').add({ dataUrl, description: fd.get('description').trim(), createdAt: Date.now() });
-      toast('Foto subida');
+      let ok = 0;
+      for (const file of files){
+        $('#uploadStatus').textContent = 'Guardando foto ' + (ok+1) + ' de ' + files.length + '…';
+        const dataUrl = await compressPhoto(file);
+        await db.collection('inspections').doc(currentInspection.id).collection('sections').doc(sectionId)
+          .collection('photos').add({ dataUrl, description: fd.get('description').trim(), createdAt: Date.now() });
+        ok++;
+      }
+      toast(ok === 1 ? 'Foto subida' : ok + ' fotos subidas');
       closeModal();
     }catch(err){
       $('#uploadStatus').textContent = '';
